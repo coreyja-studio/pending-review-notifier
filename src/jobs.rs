@@ -392,6 +392,7 @@ mod tests {
     use jiff::{SignedDuration as Duration, Timestamp};
     use sqlx::PgPool;
     use std::sync::Arc;
+    use std::time::{Duration as StdDuration, Instant};
     use wiremock::{
         Mock, MockServer, ResponseTemplate,
         matchers::{body_string_contains, method, path},
@@ -399,6 +400,8 @@ mod tests {
 
     use super::*;
     use crate::state::test_support::{test_config, test_state};
+    use cja::jobs::{CancellationToken, DEFAULT_MAX_RETRIES, JobWorkerConfig, worker::job_worker};
+    use tracing_subscriber::{Layer, layer::Context, prelude::*};
 
     /// Insert an active user with a far-future token expiry so `SyncUser` never
     /// needs to hit the refresh endpoint (keeps the mock surface to /graphql).
@@ -1216,5 +1219,136 @@ mod tests {
             "footer links to the unsubscribe URL"
         );
         assert!(sent[0].html_body.contains("pause reminders"));
+    }
+
+    // --- DEV-3254: worker outcome identity (cja c08bbb0, #116) ---
+
+    /// One captured tracing event: its `(field name, value)` pairs.
+    type CapturedEvent = Vec<(String, String)>;
+
+    /// Captures every tracing event that reaches this thread's default
+    /// subscriber as a field map, so assertions can match exact field values
+    /// on the same event (the test double for worker outcome logs).
+    #[derive(Clone)]
+    struct EventCapture(Arc<std::sync::Mutex<Vec<CapturedEvent>>>);
+
+    struct FieldRecorder<'a>(&'a mut Vec<(String, String)>);
+    impl tracing::field::Visit for FieldRecorder<'_> {
+        fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+            // Display-sigil fields (all worker outcome fields) and the event
+            // macro's `message` field both reach `record_debug` with their
+            // unquoted text, so exact value matching works.
+            self.0
+                .push((field.name().to_string(), format!("{value:?}")));
+        }
+    }
+
+    impl<S: tracing::Subscriber> Layer<S> for EventCapture {
+        fn on_event(&self, event: &tracing::Event<'_>, _ctx: Context<'_, S>) {
+            let mut fields = Vec::new();
+            event.record(&mut FieldRecorder(&mut fields));
+            self.0.lock().unwrap().push(fields);
+        }
+    }
+
+    /// The recorded value of `name` on one captured event, if present.
+    fn field<'a>(event: &'a CapturedEvent, name: &str) -> Option<&'a str> {
+        event
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// DEV-3254: cja c08bbb0 (#116) must put `job.name`/`job.context` on the
+    /// worker's outcome events, so Blink can attribute prn's worker outcomes.
+    /// Drives the real `job_worker` loop — the same call `main.rs` makes —
+    /// against a real `SendReminder` enqueue, and asserts the "Job Ran"
+    /// outcome carries the job's identity on that same event. The enrolled
+    /// user has no eligible reviews, so the job no-ops and no mail is sent.
+    #[sqlx::test]
+    async fn worker_outcome_carries_job_identity(db: PgPool) {
+        let capturing = Arc::new(crate::email::CapturingSender::default());
+        let state = crate::state::test_support::test_state_with_mailer(
+            db.clone(),
+            test_config(),
+            capturing.clone(),
+        );
+        // No reviews for this user: the job no-ops (Ok), so the outcome is
+        // "Job Ran" and the mail double stays empty.
+        let user_id = insert_user_for_reminder(&db, 4).await;
+
+        let events: Arc<std::sync::Mutex<Vec<CapturedEvent>>> =
+            Arc::new(std::sync::Mutex::new(Vec::new()));
+        let token = CancellationToken::new();
+        {
+            // Thread-local capture: `#[sqlx::test]` runs on a current-thread
+            // runtime (sqlx-macros-core `test_block_on`), so the worker and
+            // its events stay on this thread. Do not convert this test to a
+            // multi-thread runtime (the guard would go out of scope on the
+            // wrong thread).
+            let _guard = tracing::subscriber::set_default(
+                tracing_subscriber::registry().with(EventCapture(events.clone())),
+            );
+
+            (SendReminder { user_id })
+                .enqueue(state.clone(), "worker-outcome-test".to_string(), None)
+                .await
+                .unwrap();
+
+            let worker = job_worker(
+                state.clone(),
+                crate::jobs::Jobs,
+                StdDuration::from_millis(50),
+                DEFAULT_MAX_RETRIES,
+                token.clone(),
+                JobWorkerConfig::default(),
+            );
+            tokio::pin!(worker);
+
+            let deadline = Instant::now() + StdDuration::from_secs(10);
+            loop {
+                tokio::select! {
+                    biased;
+                    result = &mut worker => panic!("worker exited before outcome: {result:?}"),
+                    _ = tokio::time::sleep(StdDuration::from_millis(50)) => {}
+                }
+                let done = events.lock().unwrap().iter().any(|event| {
+                    field(event, "message") == Some("Job Ran")
+                        && field(event, "job.name") == Some("SendReminder")
+                });
+                if done {
+                    break;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "no Job Ran outcome within 10s; events: {:?}",
+                    events.lock().unwrap()
+                );
+            }
+            token.cancel();
+            let _ = tokio::time::timeout(StdDuration::from_secs(5), worker).await;
+        }
+
+        let ran = events
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|event| {
+                field(event, "message") == Some("Job Ran")
+                    && field(event, "job.name") == Some("SendReminder")
+            })
+            .cloned()
+            .expect("Job Ran outcome with job.name present");
+        assert_eq!(field(&ran, "job.context"), Some("worker-outcome-test"));
+        assert!(field(&ran, "job_id").is_some_and(|value| !value.is_empty()));
+
+        // The job completed and was consumed (not dead-lettered), and no
+        // mail was sent — mail suppression holds under the new worker.
+        let remaining: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM jobs")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(remaining, 0);
+        assert_eq!(capturing.sent.lock().unwrap().len(), 0);
     }
 }
