@@ -156,7 +156,7 @@ mod tests {
         user_id
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn reminder_sweep_enqueues_for_every_active_user(db: PgPool) {
         let state = test_state(db.clone(), test_config());
         insert_active_user(&db, 1).await;
@@ -172,7 +172,7 @@ mod tests {
         assert_eq!(job_count, Some(2));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn reminder_sweep_skips_inactive_users(db: PgPool) {
         let state = test_state(db.clone(), test_config());
         let paused = insert_active_user(&db, 1).await;

@@ -1037,7 +1037,7 @@ mod tests {
 
     // --- Dashboard tests ---
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn dashboard_shows_pending_reviews(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -1103,7 +1103,7 @@ mod tests {
         assert!(body.contains("/dismiss/"));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn dashboard_hides_dismissed_reviews(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -1165,7 +1165,7 @@ mod tests {
         assert!(!body.contains("Dismissed PR"));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn dashboard_escapes_xss_in_titles(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -1213,7 +1213,7 @@ mod tests {
 
     // --- Dismiss tests ---
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn dismiss_requires_csrf(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -1274,7 +1274,7 @@ mod tests {
         assert!(dismissed.is_none());
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn dismiss_with_valid_csrf_sets_dismissed_at(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -1323,7 +1323,7 @@ mod tests {
         assert!(dismissed.is_some());
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn dismiss_is_user_scoped(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -1393,7 +1393,7 @@ mod tests {
 
     // --- Settings tests ---
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn settings_shows_current_values(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -1427,7 +1427,7 @@ mod tests {
         assert!(!body.contains("timezone"));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn settings_update_changes_values(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -1457,7 +1457,7 @@ mod tests {
         assert_eq!(user.threshold_hours, 8);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn settings_rejects_invalid_threshold(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -1493,7 +1493,7 @@ mod tests {
         assert_eq!(user.threshold_hours, 3); // default
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn settings_requires_csrf(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -1522,7 +1522,7 @@ mod tests {
         assert_eq!(user.threshold_hours, 3);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn settings_pause_toggle_round_trips_with_csrf(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -1606,7 +1606,7 @@ mod tests {
         assert!(!paused);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn settings_pause_requires_csrf(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -1634,7 +1634,7 @@ mod tests {
         assert!(!paused, "no CSRF, no pause");
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn dashboard_shows_paused_notice(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -1713,7 +1713,7 @@ mod tests {
         .unwrap()
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn unsubscribe_get_shows_confirm_and_does_not_pause(db: PgPool) {
         let (state, user_id, token) = signed_out_state_with_user(&db).await;
         let app = test_app(&state);
@@ -1741,7 +1741,7 @@ mod tests {
         assert!(!paused(&db, user_id).await, "GET must not pause");
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn unsubscribe_post_pauses(db: PgPool) {
         let (state, user_id, token) = signed_out_state_with_user(&db).await;
         let app = test_app(&state);
@@ -1767,7 +1767,7 @@ mod tests {
         assert!(paused(&db, user_id).await);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn unsubscribe_post_accepts_one_click_form_body(db: PgPool) {
         let (state, user_id, token) = signed_out_state_with_user(&db).await;
         let app = test_app(&state);
@@ -1789,7 +1789,7 @@ mod tests {
         assert!(paused(&db, user_id).await);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn unsubscribe_unknown_or_malformed_token_is_404(db: PgPool) {
         let (state, user_id, _token) = signed_out_state_with_user(&db).await;
         let app = test_app(&state);

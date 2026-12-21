@@ -31,7 +31,7 @@ pkg-fmt = "tgz"
 bin-dir = "{ bin }{ binary-ext }"
 
 [dependencies]
-cja = { git = "https://github.com/coreyja/cja", rev = "7fecf45dea0a1b3b2a6d0f3b0a0ffa6779bb8c85" }
+cja = { git = "https://github.com/coreyja/cja", rev = "4b5b3a28bdb1da6e4dea3248af6ee0f52b22bb07" }
 
 tokio = { version = "1.21", features = ["full"] }
 axum = "0.8"

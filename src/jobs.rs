@@ -473,7 +473,7 @@ mod tests {
         test_state(db, config)
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn sync_inserts_and_applies_backlog_rule(db: PgPool) {
         let mock = MockServer::start().await;
         let state = state_pointing_at(&mock, db.clone());
@@ -515,7 +515,7 @@ mod tests {
         assert!(rows[1].is_backlog, "stale-on-first-sight is backlog");
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn backlog_clears_when_a_review_is_seen_fresh_again(db: PgPool) {
         // First sweep: a stale review → backlog.
         let mock = MockServer::start().await;
@@ -564,7 +564,7 @@ mod tests {
         assert!(!backlog, "seen fresh again → backlog cleared");
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn reap_deletes_reviews_not_seen_this_sweep(db: PgPool) {
         let mock = MockServer::start().await;
         let state = state_pointing_at(&mock, db.clone());
@@ -685,7 +685,7 @@ mod tests {
         row.id
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn send_reminder_emails_eligible_reviews(db: PgPool) {
         let capturing = Arc::new(crate::email::CapturingSender::default());
         let state = crate::state::test_support::test_state_with_mailer(
@@ -745,7 +745,7 @@ mod tests {
         assert!(notified_r2.is_none());
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn send_reminder_second_tick_does_not_re_email(db: PgPool) {
         let capturing = Arc::new(crate::email::CapturingSender::default());
         let state = crate::state::test_support::test_state_with_mailer(
@@ -778,7 +778,7 @@ mod tests {
         assert!(sent[0].html_body.contains("Crossed between ticks"));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn send_reminder_staleness_boundary(db: PgPool) {
         let capturing = Arc::new(crate::email::CapturingSender::default());
         let state = crate::state::test_support::test_state_with_mailer(
@@ -821,7 +821,7 @@ mod tests {
         assert!(!sent[0].html_body.contains("At threshold"));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn send_reminder_per_review_dedup(db: PgPool) {
         let capturing = Arc::new(crate::email::CapturingSender::default());
         let state = crate::state::test_support::test_state_with_mailer(
@@ -866,7 +866,7 @@ mod tests {
         assert!(!sent[0].html_body.contains("Recently notified"));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn send_reminder_new_comment_after_reminder_starts_a_new_cycle(db: PgPool) {
         let capturing = Arc::new(crate::email::CapturingSender::default());
         let state = crate::state::test_support::test_state_with_mailer(
@@ -929,7 +929,7 @@ mod tests {
         );
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn send_reminder_re_crossing_without_a_newer_comment_stays_quiet(db: PgPool) {
         let capturing = Arc::new(crate::email::CapturingSender::default());
         let state = crate::state::test_support::test_state_with_mailer(
@@ -960,7 +960,7 @@ mod tests {
         assert_eq!(sent.len(), 0);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn send_reminder_excludes_backlog_and_dismissed(db: PgPool) {
         let capturing = Arc::new(crate::email::CapturingSender::default());
         let state = crate::state::test_support::test_state_with_mailer(
@@ -1016,7 +1016,7 @@ mod tests {
         assert!(!sent[0].html_body.contains("Dismissed"));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn send_reminder_caps_at_20(db: PgPool) {
         let capturing = Arc::new(crate::email::CapturingSender::default());
         let state = crate::state::test_support::test_state_with_mailer(
@@ -1061,7 +1061,7 @@ mod tests {
         assert_eq!(notified_count, Some(20));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn send_reminder_no_eligible_no_email(db: PgPool) {
         let capturing = Arc::new(crate::email::CapturingSender::default());
         let state = crate::state::test_support::test_state_with_mailer(
@@ -1090,7 +1090,7 @@ mod tests {
         assert_eq!(sent.len(), 0);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn send_reminder_skips_inactive_user(db: PgPool) {
         let capturing = Arc::new(crate::email::CapturingSender::default());
         let state = crate::state::test_support::test_state_with_mailer(
@@ -1125,7 +1125,7 @@ mod tests {
         assert_eq!(sent.len(), 0);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn send_reminder_skips_paused_user_and_unpause_resumes(db: PgPool) {
         let capturing = Arc::new(crate::email::CapturingSender::default());
         let state = crate::state::test_support::test_state_with_mailer(
@@ -1174,7 +1174,7 @@ mod tests {
         assert!(sent[0].html_body.contains("Stale while paused"));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn send_reminder_carries_unsubscribe_header_and_footer_link(db: PgPool) {
         let capturing = Arc::new(crate::email::CapturingSender::default());
         let state = crate::state::test_support::test_state_with_mailer(
@@ -1265,7 +1265,7 @@ mod tests {
     /// against a real `SendReminder` enqueue, and asserts the "Job Ran"
     /// outcome carries the job's identity on that same event. The enrolled
     /// user has no eligible reviews, so the job no-ops and no mail is sent.
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn worker_outcome_carries_job_identity(db: PgPool) {
         let capturing = Arc::new(crate::email::CapturingSender::default());
         let state = crate::state::test_support::test_state_with_mailer(

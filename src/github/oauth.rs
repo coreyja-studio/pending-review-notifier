@@ -770,7 +770,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn callback_state_cannot_be_replayed_after_success(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -790,7 +790,7 @@ mod tests {
         assert_eq!(replay.status(), StatusCode::FORBIDDEN);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn callback_signs_up_user_and_reaches_dashboard(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -914,7 +914,7 @@ mod tests {
         assert_eq!(location(&dashboard_after), "/login");
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn callback_redirects_to_install_page_when_no_installations(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -929,7 +929,7 @@ mod tests {
         assert_eq!(location(&response), github::INSTALL_URL);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn relogin_rotates_tokens_and_clears_needs_reauth(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -967,7 +967,7 @@ mod tests {
         );
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn fresh_token_is_returned_without_a_refresh(db: PgPool) {
         // No mock server at all: the .invalid base URLs in test_config make
         // any accidental HTTP call fail the test.
@@ -984,7 +984,7 @@ mod tests {
         assert_eq!(token, "gho_still_fresh");
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn refresh_rotates_and_persists_both_tokens(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         Mock::given(method("POST"))
@@ -1040,7 +1040,7 @@ mod tests {
         assert_eq!(user.status, "active");
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn concurrent_refreshes_hit_github_once(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         // expect(1): the refresh token is single-use at GitHub, so a second
@@ -1084,7 +1084,7 @@ mod tests {
         assert_eq!(user.status, "active");
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn refresh_rejection_marks_user_needs_reauth(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         // GitHub reports OAuth failures as HTTP 200 + an error payload.
@@ -1130,7 +1130,7 @@ mod tests {
         );
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn refresh_5xx_is_transient_and_does_not_mark_needs_reauth(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         // GitHub being down is not the user's fault: no needs_reauth.
@@ -1165,7 +1165,7 @@ mod tests {
         );
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn expired_session_redirects_to_login_and_is_reaped(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -1201,7 +1201,7 @@ mod tests {
         assert_eq!(mappings, Some(0));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn disconnect_and_logout_require_a_valid_csrf_token(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -1259,7 +1259,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn disconnect_revokes_and_deletes_everything(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -1322,7 +1322,7 @@ mod tests {
         assert_eq!(sessions, Some(0));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn disconnect_refreshes_an_expired_token_before_revoking(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -1377,7 +1377,7 @@ mod tests {
         assert_eq!(users, Some(0));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn disconnect_deletes_locally_even_when_revocation_fails(db: PgPool) {
         let (state, mock) = mock_backed_state(db.clone()).await;
         mount_token_exchange(&mock).await;
@@ -1411,7 +1411,7 @@ mod tests {
         assert_eq!(users, Some(0));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn dashboard_requires_login(db: PgPool) {
         let state = test_state(db, test_config());
         let app = test_app(&state);

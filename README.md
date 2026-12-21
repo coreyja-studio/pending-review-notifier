@@ -18,6 +18,24 @@ Distributed as a GitHub App: install, connect, done.
   never emailed); only reviews we *watch* cross the threshold get email
 - Deployed on Fly.io; database on Neon
 
+## Development
+
+The pinned cja crate owns the framework SQL. Boot, tests and CI run its
+migrations together with the app SQL in `migrations/` in version order.
+Use `sqlx migrate add` for new app migrations.
+
+Set `DATABASE_URL` to a disposable local database on a direct Postgres
+endpoint. The boot lock requires a dedicated session. Install the CLI
+from the same revision as Cargo.toml and check for zero pending migrations
+and a passing schema contract.
+
+```sh
+cargo install sqlx-cli --version 0.9.0 --no-default-features --features postgres,rustls,sqlx-toml --locked
+cargo install --locked --git https://github.com/coreyja/cja --rev 4b5b3a28bdb1da6e4dea3248af6ee0f52b22bb07 cja-cli
+sqlx database create && cja migrate run && cja migrate status
+cargo test --all-targets
+```
+
 ## prn-check: the standalone CLI
 
 Don't want to hand a hosted service a token? `prn-check` runs the exact same

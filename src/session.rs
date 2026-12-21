@@ -55,6 +55,7 @@ impl AppSession for PrnSession {
         Ok(row.map(|row| Self {
             inner: CJASession {
                 session_id: row.session_id,
+                user_id: None,
                 updated_at: row.updated_at.into(),
                 created_at: row.created_at.into(),
             },
@@ -65,13 +66,18 @@ impl AppSession for PrnSession {
     }
 
     async fn create(pool: &PgPool) -> cja::Result<Self> {
-        let inner = sqlx::query_as!(
-            CJASession,
+        let row = sqlx::query!(
             "INSERT INTO sessions DEFAULT VALUES RETURNING session_id, updated_at, created_at"
         )
         .fetch_one(pool)
         .await?;
 
+        let inner = CJASession {
+            session_id: row.session_id,
+            user_id: None,
+            updated_at: row.updated_at.into(),
+            created_at: row.created_at.into(),
+        };
         Ok(Self::from_inner(inner))
     }
 
@@ -225,7 +231,7 @@ impl FromRequestParts<AppState> for CurrentUser {
 mod tests {
     use super::*;
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn missing_session_is_none_and_database_errors_propagate(pool: PgPool) {
         let missing = Uuid::new_v4();
         assert!(PrnSession::from_db(&pool, missing).await.unwrap().is_none());
@@ -235,8 +241,26 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
+        assert!(created.user_id.is_none());
+        assert!(created.inner.user_id.is_none());
+        assert!(loaded.inner.user_id.is_none());
         assert!(loaded.user_id.is_none());
         assert!(loaded.signed_in_at.is_none());
+
+        let user_id = sqlx::query_scalar::<_, Uuid>(
+            "INSERT INTO users (github_login, github_user_id, access_token_enc, refresh_token_enc, token_expires_at, email)
+             VALUES ('other', 99999, decode('01','hex'), decode('02','hex'), now(), 'other@example.com')
+             RETURNING user_id",
+        ).fetch_one(&pool).await.unwrap();
+        created.set_user(&pool, user_id).await.unwrap();
+        let signed_in = PrnSession::from_db(&pool, *created.session_id())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(signed_in.user_id, Some(user_id));
+        assert!(signed_in.inner.user_id.is_none());
+        assert_eq!(signed_in.csrf_token.unwrap().len(), 32);
+        assert!(signed_in.signed_in_at.is_some());
 
         pool.close().await;
         assert!(PrnSession::from_db(&pool, missing).await.is_err());
