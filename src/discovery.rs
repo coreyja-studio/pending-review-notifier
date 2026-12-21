@@ -55,9 +55,13 @@ query($q: String!, $author: String!, $after: String) {
 pub struct DiscoveredReview {
     /// GraphQL node id of the review.
     pub review_id: String,
+    /// The pull request's web URL.
     pub pr_url: String,
+    /// The pull request's title.
     pub pr_title: String,
+    /// `owner/repo` of the pull request's repository.
     pub repo_name_with_owner: String,
+    /// Number of comments in the pending review.
     pub comment_count: i32,
     /// Staleness age basis: the most recent comment's timestamp, falling back
     /// to the review's own `createdAt` when the comment timestamp is missing.

@@ -74,3 +74,4 @@ url = "2"
 tower = { version = "0.5", features = ["util"] }
 wiremock = "0.6"
 tracing-subscriber = "0.3"
+proptest = "1"

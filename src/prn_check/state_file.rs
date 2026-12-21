@@ -513,3 +513,118 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 }
+
+#[cfg(test)]
+mod proptests {
+    use super::*;
+    use proptest::prelude::*;
+    use std::collections::BTreeSet;
+
+    /// Seconds in 2023..2027 — wide enough to cross every threshold and the
+    /// 7-day dedup window in both directions.
+    fn ts() -> impl Strategy<Value = Timestamp> {
+        (1_672_531_200i64..1_798_761_600).prop_map(|s| Timestamp::from_second(s).unwrap())
+    }
+
+    fn review_state() -> impl Strategy<Value = ReviewState> {
+        (ts(), ts(), any::<bool>(), prop::option::of(ts()), 0i32..50).prop_map(
+            |(last_comment_at, first_seen_at, is_backlog, notified_at, comment_count)| {
+                ReviewState {
+                    pr_url: "https://github.com/o/r/pull/1".into(),
+                    pr_title: "PR".into(),
+                    repo_name_with_owner: "o/r".into(),
+                    comment_count,
+                    last_comment_at,
+                    first_seen_at,
+                    is_backlog,
+                    notified_at,
+                }
+            },
+        )
+    }
+
+    /// Review ids drawn from a small alphabet so the prior state and the
+    /// sweep overlap often (carried-over entries) but not always (new and
+    /// reaped entries).
+    fn sweep_input() -> impl Strategy<Value = (BTreeMap<String, ReviewState>, Vec<DiscoveredReview>)>
+    {
+        let prior = prop::collection::btree_map("[a-h]", review_state(), 0..8);
+        let discovered =
+            prop::collection::btree_map("[a-h]", (ts(), 1i32..20), 0..8).prop_map(|m| {
+                m.into_iter()
+                    .map(|(id, (last_comment_at, comment_count))| DiscoveredReview {
+                        pr_url: format!("https://github.com/o/r/pull/{id}"),
+                        pr_title: format!("PR {id}"),
+                        repo_name_with_owner: "o/r".into(),
+                        review_id: id,
+                        comment_count,
+                        last_comment_at,
+                    })
+                    .collect::<Vec<_>>()
+            });
+        (prior, discovered)
+    }
+
+    fn ids(items: &[ReportItem]) -> Vec<&str> {
+        items.iter().map(|i| i.review_id.as_str()).collect()
+    }
+
+    proptest! {
+        /// The sweep's documented invariants, for any prior state:
+        /// every discovered review lands in exactly one list; the state is
+        /// exactly the discovered set (unseen entries reaped); backlog only
+        /// ever goes true → false; first_seen_at is kept for known reviews;
+        /// newly actionable reviews are stamped `now`; lists are oldest-first.
+        #[test]
+        fn sweep_invariants((prior, discovered) in sweep_input(), threshold in 1i32..200, now in ts()) {
+            let mut state = StateFile { version: 1, reviews: prior.clone() };
+            let out = apply_sweep(&mut state, &discovered, threshold, now);
+
+            let mut listed: Vec<&str> = [&out.newly_actionable, &out.snoozed, &out.backlog, &out.fresh]
+                .iter()
+                .flat_map(|l| ids(l))
+                .collect();
+            listed.sort_unstable();
+            let mut expected: Vec<&str> = discovered.iter().map(|d| d.review_id.as_str()).collect();
+            expected.sort_unstable();
+            prop_assert_eq!(&listed, &expected);
+
+            let kept: BTreeSet<&str> = state.reviews.keys().map(String::as_str).collect();
+            prop_assert_eq!(kept, expected.iter().copied().collect::<BTreeSet<_>>());
+
+            for (id, entry) in &state.reviews {
+                if let Some(before) = prior.get(id) {
+                    prop_assert!(!entry.is_backlog || before.is_backlog, "backlog re-set for {}", id);
+                    prop_assert_eq!(entry.first_seen_at, before.first_seen_at);
+                } else {
+                    prop_assert_eq!(entry.first_seen_at, now);
+                }
+            }
+            for item in &out.newly_actionable {
+                prop_assert_eq!(state.reviews[&item.review_id].notified_at, Some(now));
+            }
+            for item in out.backlog.iter().chain(&out.fresh) {
+                // Neither list alerts, so neither may move the dedup stamp.
+                prop_assert_eq!(
+                    state.reviews[&item.review_id].notified_at,
+                    prior.get(&item.review_id).and_then(|p| p.notified_at)
+                );
+            }
+            for list in [&out.newly_actionable, &out.snoozed, &out.backlog, &out.fresh] {
+                let sorted = list.windows(2).all(|w| {
+                    (w[0].last_comment_at, &w[0].review_id) <= (w[1].last_comment_at, &w[1].review_id)
+                });
+                prop_assert!(sorted, "list not oldest-first");
+            }
+        }
+
+        /// The on-disk JSON round-trips every review state losslessly.
+        #[test]
+        fn state_json_round_trips(reviews in prop::collection::btree_map("[a-z0-9]{1,12}", review_state(), 0..6)) {
+            let state = StateFile { version: 1, reviews };
+            let back: StateFile = serde_json::from_slice(&serde_json::to_vec_pretty(&state).unwrap()).unwrap();
+            prop_assert_eq!(back.version, 1);
+            prop_assert_eq!(back.reviews, state.reviews);
+        }
+    }
+}
