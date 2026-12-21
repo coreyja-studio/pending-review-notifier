@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use cja::server::cookies::CookieKey;
 use color_eyre::eyre::Context as _;
-use sqlx::{PgPool, postgres::PgPoolOptions};
+use sqlx::PgPool;
 
 use crate::{crypto::TokenCrypto, email::Mailer};
 
@@ -70,16 +70,9 @@ impl AppState {
         let crypto = TokenCrypto::from_base64_key(&config.token_enc_key)?;
 
         let database_url = std::env::var("DATABASE_URL").wrap_err("Missing DATABASE_URL")?;
-        let db = PgPoolOptions::new()
-            .max_connections(5)
-            .connect(&database_url)
+        let db = cja::db::connect_and_migrate(&database_url, &sqlx::migrate!())
             .await
-            .wrap_err("Failed to connect to Postgres")?;
-
-        sqlx::migrate!()
-            .run(&db)
-            .await
-            .wrap_err("Failed to run migrations")?;
+            .wrap_err("Failed to connect to Postgres and run cja+app migrations")?;
 
         // COOKIE_KEY is required (no generate-on-boot fallback): a fresh key
         // per boot would invalidate every session and break any OAuth login
@@ -151,6 +144,7 @@ impl cja::app_state::AppState for AppState {
 pub mod test_support {
     use super::*;
     use base64::Engine as _;
+    use sqlx::postgres::PgPoolOptions;
 
     /// A valid base64-encoded 32-byte key for tests.
     pub fn test_enc_key() -> String {

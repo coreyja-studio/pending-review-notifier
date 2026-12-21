@@ -96,9 +96,10 @@ pending_reviews
   unique(review_id, user_id)
 ```
 
-Plus cja's own tables (jobs, crons, sessions, dead-letter) vendored from the framework's
-migrations, and an app `user_sessions(session_id uuid pk references sessions… , user_id)`
-mapping table if needed for dashboard auth (see cja `Session` extractor).
+The pinned cja crate owns the jobs, crons, sessions and dead-letter tables.
+`cja::db::connect_and_migrate` applies framework and app migrations together at boot.
+Dashboard authentication uses the app's `user_sessions(session_id uuid pk references sessions… , user_id)`
+mapping table (see cja `Session` extractor).
 
 ## Jobs & scheduling
 

@@ -17,6 +17,12 @@ mod routes;
 mod session;
 mod state;
 
+/// Share the ordered migration set across `SQLx` tests. Each test gets its own pool.
+#[cfg(test)]
+static MIGRATOR: std::sync::LazyLock<sqlx::migrate::Migrator> = std::sync::LazyLock::new(|| {
+    cja::db::combined_migrator(&sqlx::migrate!()).expect("prn app migrations conflict with cja's")
+});
+
 use state::AppState;
 
 /// Shutdown budget, sized for fly.toml's `kill_signal = "SIGTERM"` +
