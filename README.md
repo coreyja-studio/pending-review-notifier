@@ -36,6 +36,23 @@ sqlx database create && cja migrate run && cja migrate status
 cargo test --all-targets
 ```
 
+### Configuration
+
+The service (`prn` binary) reads its configuration from the environment:
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | Postgres connection string |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | yes | GitHub App OAuth credentials (user-to-server tokens) |
+| `APP_BASE_URL` | yes | Public base URL of the service, used to build OAuth callback and email links |
+| `TOKEN_ENC_KEY` | yes | Base64 of exactly 32 bytes; encrypts GitHub tokens at rest (XChaCha20-Poly1305) |
+| `COOKIE_KEY` | yes | Base64 of at least 32 bytes; signs and encrypts session cookies. There is no per-boot fallback, so sessions and in-flight OAuth logins survive restarts |
+| `MAILPACE_TOKEN` | no | MailPace API token. Unset means reminder emails are printed to stdout instead of sent |
+| `MAIL_FROM` | no | Sender address (default `Pending Review Notifier <prn@coreyja.studio>`) |
+| `GITHUB_API_BASE` / `GITHUB_OAUTH_BASE` | no | Override `https://api.github.com` / `https://github.com` (tests, GitHub Enterprise) |
+
+Generate a key with `openssl rand -base64 32`.
+
 ## prn-check: the standalone CLI
 
 Don't want to hand a hosted service a token? `prn-check` runs the exact same
@@ -90,6 +107,8 @@ Backlog (2; already stale when first seen, never alerts):
 - `--login <LOGIN>` — GitHub login to check (default: whoever the token belongs to)
 - `--json` — machine-readable output
 - `--quiet` — print only newly actionable reviews (nothing on a quiet run)
+- `GITHUB_API_URL` (env) — API base for GitHub Enterprise (default
+  `https://api.github.com`; same variable GitHub Actions sets)
 
 Exit codes: `0` nothing newly actionable, `1` newly actionable reviews exist,
 `2` error. A review that alerted won't alert again for 7 days — unless you

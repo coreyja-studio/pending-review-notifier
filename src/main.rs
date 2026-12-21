@@ -1,3 +1,9 @@
+//! `prn` — the Pending Review Notifier service: a cja web app with
+//! Postgres-backed jobs and cron that discovers each connected user's
+//! pending GitHub reviews, emails them when a watched review goes stale, and
+//! shows the backlog on a dashboard (docs/DESIGN.md). Configuration is read
+//! from the environment; see the README's "Configuration" section.
+
 use std::time::Duration;
 
 use cja::{

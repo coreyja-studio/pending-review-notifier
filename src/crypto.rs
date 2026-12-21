@@ -169,3 +169,50 @@ mod tests {
         assert!(c.decrypt(&[0u8; 10], AAD).is_err());
     }
 }
+
+#[cfg(test)]
+mod proptests {
+    use super::*;
+    use proptest::prelude::*;
+
+    fn crypto(key: [u8; 32]) -> TokenCrypto {
+        TokenCrypto::from_base64_key(&base64::engine::general_purpose::STANDARD.encode(key))
+            .unwrap()
+    }
+
+    proptest! {
+        /// Any token under any key and owner decrypts back to itself, and the
+        /// wire format is exactly nonce + plaintext + 16-byte tag.
+        #[test]
+        fn roundtrip(key in any::<[u8; 32]>(), token in ".{0,64}", aad in prop::collection::vec(any::<u8>(), 0..32)) {
+            let c = crypto(key);
+            let enc = c.encrypt(&token, &aad).unwrap();
+            prop_assert_eq!(enc.len(), NONCE_LEN + token.len() + 16);
+            prop_assert_eq!(c.decrypt(&enc, &aad).unwrap(), token);
+        }
+
+        /// Flipping any single bit anywhere in the stored bytes (nonce,
+        /// ciphertext, or tag) fails authentication.
+        #[test]
+        fn any_bit_flip_is_rejected(key in any::<[u8; 32]>(), token in ".{0,32}", bit in any::<prop::sample::Index>()) {
+            let c = crypto(key);
+            let mut enc = c.encrypt(&token, b"owner").unwrap();
+            let i = bit.index(enc.len() * 8);
+            enc[i / 8] ^= 1 << (i % 8);
+            prop_assert!(c.decrypt(&enc, b"owner").is_err());
+        }
+
+        /// A ciphertext never decrypts under a different owner's AAD.
+        #[test]
+        fn other_owner_is_rejected(
+            key in any::<[u8; 32]>(),
+            a in prop::collection::vec(any::<u8>(), 0..32),
+            b in prop::collection::vec(any::<u8>(), 0..32),
+        ) {
+            prop_assume!(a != b);
+            let c = crypto(key);
+            let enc = c.encrypt("gho_token", &a).unwrap();
+            prop_assert!(c.decrypt(&enc, &b).is_err());
+        }
+    }
+}
