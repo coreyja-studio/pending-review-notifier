@@ -100,21 +100,3 @@ jobs:
           else
             test '${{ needs.docker.result }}' = skipped
           fi
-
-  deploy:
-    name: Deploy
-    # `docker` is skipped on push, and a job's implicit success() check fails
-    # when any upstream job (even transitively, past ready's always()) was
-    # skipped. Gate on ready's own result, or main pushes never deploy.
-    if: ${{ !cancelled() && needs.ready.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    needs: ready
-    runs-on: ubuntu-latest
-    concurrency: fly-deploy
-    steps:
-      - uses: actions/checkout@v4
-      - uses: superfly/flyctl-actions/setup-flyctl@master
-      # --ha=false: a second machine would run a duplicate cron worker and
-      # double-enqueue jobs (cja's cron tick is not guarded against races).
-      - run: flyctl deploy --remote-only --ha=false
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

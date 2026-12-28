@@ -16,7 +16,9 @@ Distributed as a GitHub App: install, connect, done.
   `reviews(states: [PENDING], author: <login>)` — one round trip per 50 PRs
 - Anti-flood rule: a review already stale when first seen is **backlog** (dashboard only,
   never emailed); only reviews we *watch* cross the threshold get email
-- Deployed on Fly.io; database on Neon
+- Deployed on attic, with its database on attic's shared Postgres. The move from Fly and
+  Neon is described in `hosts/attic/pending-review-notifier-migration.md` in
+  coreyja-studio/infra (private)
 
 ## Development
 
@@ -41,8 +43,8 @@ cargo test --all-targets
 The service reads its secrets from one of two places. `SETEC_SERVER` decides which;
 there is no fallback from one to the other.
 
-**Environment mode** (`SETEC_SERVER` unset) is used by Fly, local development, tests and
-CI. Everything is an environment variable:
+**Environment mode** (`SETEC_SERVER` unset) is used by local development, tests and CI.
+Everything is an environment variable:
 
 - Required: `DATABASE_URL`, `COOKIE_KEY` (base64, at least 32 bytes decoded),
   `TOKEN_ENC_KEY` (base64, exactly 32 bytes decoded), `GITHUB_CLIENT_ID`,
