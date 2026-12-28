@@ -14,8 +14,15 @@ mod email;
 mod github;
 mod jobs;
 mod routes;
+mod secrets;
 mod session;
 mod state;
+
+/// Shared with `tests/`. Declared here because a `#[path]` inside an inline
+/// module resolves from a different directory.
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod test_common;
 
 /// Share the ordered migration set across `SQLx` tests. Each test gets its own pool.
 #[cfg(test)]
@@ -35,6 +42,9 @@ use state::AppState;
 /// still running after 5s is dropped with its lock released, so the next
 /// boot claims it at once rather than waiting for lock reclamation. The
 /// remaining 1s covers lock release, cron, and HTTP shutdown.
+///
+/// On attic, `secret-refresh` also leaves the tailnet. That is capped at 2s
+/// and runs alongside the job drain, inside the same 6s deadline.
 const SHUTDOWN_BUDGET: ShutdownBudget = ShutdownBudget {
     job_drain: Duration::from_secs(5),
     exit_grace: Duration::from_secs(1),
@@ -66,7 +76,7 @@ async fn async_main() -> cja::Result<()> {
 }
 
 async fn run_tasks() -> cja::Result<()> {
-    let app_state = AppState::from_env().await?;
+    let (app_state, refresher) = AppState::from_env().await?;
 
     // Build the cron registry once so it can seed the Eyes boot manifest
     // before being handed off to the cron worker.
@@ -85,6 +95,11 @@ async fn run_tasks() -> cja::Result<()> {
     // server, job worker and cron all watch, and runs the drain.
     let mut supervisor = Supervisor::new(SHUTDOWN_BUDGET)?;
     let shutdown = supervisor.shutdown_token();
+
+    // Only in setec mode. Failing ends the process, so Docker restarts it.
+    if let Some(refresher) = refresher {
+        supervisor.spawn("secret-refresh", refresher.run(shutdown.clone()));
+    }
 
     tracing::info!("Spawning tasks");
     supervisor.spawn(

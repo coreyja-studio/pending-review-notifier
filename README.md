@@ -36,6 +36,50 @@ sqlx database create && cja migrate run && cja migrate status
 cargo test --all-targets
 ```
 
+### Configuration
+
+The service reads its secrets from one of two places. `SETEC_SERVER` decides which;
+there is no fallback from one to the other.
+
+**Environment mode** (`SETEC_SERVER` unset) is used by Fly, local development, tests and
+CI. Everything is an environment variable:
+
+- Required: `DATABASE_URL`, `COOKIE_KEY` (base64, at least 32 bytes decoded),
+  `TOKEN_ENC_KEY` (base64, exactly 32 bytes decoded), `GITHUB_CLIENT_ID`,
+  `GITHUB_CLIENT_SECRET`, `APP_BASE_URL`
+- Optional: `MAILPACE_TOKEN` (without it, emails are only logged), `MAIL_FROM`,
+  `GITHUB_API_BASE`, `GITHUB_OAUTH_BASE`, `POSTHOG_PROJECT_TOKEN`, `PORT`
+
+**setec mode** (`SETEC_SERVER` set) is for attic. These five come from setec at boot:
+
+| setec name | replaces |
+| -- | -- |
+| `attic/pending-review-notifier/database-url` | `DATABASE_URL` |
+| `attic/pending-review-notifier/cookie-key` | `COOKIE_KEY` |
+| `attic/pending-review-notifier/token-enc-key` | `TOKEN_ENC_KEY` |
+| `attic/pending-review-notifier/github-client-secret` | `GITHUB_CLIENT_SECRET` |
+| `attic/pending-review-notifier/mailpace-token` | `MAILPACE_TOKEN` |
+
+- All five are required and the variables they replace are ignored. A missing, empty or
+  malformed secret stops the boot with an error that names it. That includes
+  `mailpace-token`: without it, emails would only be logged while their reviews were still
+  marked as notified, so reminders would be lost silently.
+- Settings that aren't secret stay environment variables.
+- Values are read once. Restart the service after rotating one.
+- Values are only trimmed at the ends, so `cookie-key` and `token-enc-key` must be
+  single-line base64 (`base64 -w0`). Line-wrapped base64 fails the boot. When moving from
+  Fly, copy the existing text unchanged, or sessions and stored GitHub tokens are lost.
+- `database-url` may only use query parameters sqlx supports. Any other, such as Neon's
+  `channel_binding`, fails the boot, because sqlx would log its value.
+- On attic, set `SETEC_TRANSPORT=tailnet` plus the `TS_*` settings that `cja-tailnet`
+  reads. The service then joins the tailnet as its own node.
+- On attic, also cap the tailnet crates' logging. Otherwise they write several span lines
+  per second, which also go to PostHog:
+
+  ```sh
+  RUST_LOG=info,kameo=warn,ts_runtime=warn,ts_control=warn,ts_derp=warn,ts_netcheck=warn,ts_netmon=warn,ts_netstack_smoltcp=warn
+  ```
+
 ## prn-check: the standalone CLI
 
 Don't want to hand a hosted service a token? `prn-check` runs the exact same
