@@ -134,6 +134,8 @@ Backlog (2; already stale when first seen, never alerts):
 - `--login <LOGIN>` — GitHub login to check (default: whoever the token belongs to)
 - `--json` — machine-readable output
 - `--quiet` — print only newly actionable reviews (nothing on a quiet run)
+- `GITHUB_API_URL` (env) — API base for GitHub Enterprise (default
+  `https://api.github.com`; same variable GitHub Actions sets)
 
 Exit codes: `0` nothing newly actionable, `1` newly actionable reviews exist,
 `2` error. A review that alerted won't alert again for 7 days — unless you

@@ -78,3 +78,4 @@ cja-secret = { git = "https://github.com/coreyja/cja", rev = "4b5b3a28bdb1da6e4d
 tower = { version = "0.5", features = ["util"] }
 wiremock = "0.6"
 tracing-subscriber = "0.3"
+proptest = "1"
